@@ -21,7 +21,16 @@ const STATIC_RE =
 	/\/(assets|files|private\/files)\/|socket\.io\/|\.(js|css|png|jpe?g|svg|woff2?|ico|map)(\?|$)/i;
 
 function loadHar(path) {
-	const raw = JSON.parse(fs.readFileSync(path, "utf8"));
+	let raw;
+	try {
+		// Strip a UTF-8 BOM, which some Windows tools add.
+		raw = JSON.parse(fs.readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
+	} catch (e) {
+		throw new Error(
+			`${path} is not a HAR file. In Chrome DevTools > Network, right-click the request ` +
+				`list and choose "Save all as HAR with content".`
+		);
+	}
 	if (!raw.log || !Array.isArray(raw.log.entries)) {
 		throw new Error(`${path} is not a HAR file (missing log.entries)`);
 	}
@@ -107,6 +116,7 @@ function toCall(entry, index) {
 		status: entry.response.status,
 		body,
 		excType: body && body.exc_type ? body.exc_type : null,
+		json: /json/i.test((entry.request.postData && entry.request.postData.mimeType) || ""),
 		messages: serverMessages(body),
 	};
 }

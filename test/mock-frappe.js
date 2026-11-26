@@ -21,6 +21,7 @@ function createSite({ requireWorkstation = true } = {}) {
 		},
 	};
 	const log = [];
+	let created = 0;
 	let tick = 0;
 
 	const send = (res, status, body, headers = {}) => {
@@ -35,11 +36,12 @@ function createSite({ requireWorkstation = true } = {}) {
 		});
 
 	function desk(path) {
-		const m = path.match(/^\/app\/wo-job-card\/(.+)$/);
-		const formScript = m
-			? `fetch("/api/method/frappe.desk.form.load.getdoc?doctype=WO%20Job%20Card&name=${m[1]}")
+		const m = path.match(/^\/app\/[\w-]+\/([^/]+)$/);
+		const formScript =
+			m && m[1] !== "new"
+				? `fetch("/api/method/frappe.desk.form.load.getdoc?doctype=X&name=${m[1]}")
 				.then(r => r.json()).then(b => { window.cur_frm = { doc: b.docs[0] }; });`
-			: "";
+				: "";
 		return `<!doctype html><html><body><h1>Desk ${path}</h1><script>
 			window.frappe = { boot: {}, csrf_token: "${CSRF}",
 				datetime: { now_datetime: () => "2026-11-30 09:15:00" } };
@@ -121,6 +123,43 @@ function createSite({ requireWorkstation = true } = {}) {
 			d.modified = `2026-11-30 09:00:${String(++tick).padStart(2, "0")}.000000`;
 			return send(res, 200, {});
 		}
+		if (cmd === "frappe.desk.form.save.savedocs" && JSON.parse(form.doc).__islocal) {
+			// New document: the desk sends a temporary name; the server assigns the real one.
+			const doc = JSON.parse(form.doc);
+			if (!/^new-/.test(doc.name)) return fail(res, "ValidationError", "bad temporary name");
+			if (!doc.items || !doc.items.length || !doc.items[0].item_code) {
+				return fail(res, "MandatoryError", "items are mandatory");
+			}
+			const name = `STE-LIVE-${++created}`;
+			const saved = {
+				...doc,
+				name,
+				docstatus: 0,
+				modified: `2026-11-30 10:00:0${created}.000000`,
+			};
+			saved.items = doc.items.map((r, i) => ({
+				...r,
+				name: `${name}-row${i + 1}`,
+				parent: name,
+			}));
+			for (const o of [saved, ...saved.items])
+				for (const k of Object.keys(o)) if (k.startsWith("__")) delete o[k];
+			docs[name] = saved;
+			return send(res, 200, { docs: [saved] });
+		}
+		if (cmd === "run_doc_method") {
+			const doc = JSON.parse(form.docs);
+			const cur = docs[doc.name];
+			if (!cur || doc.modified !== cur.modified) {
+				return fail(
+					res,
+					"TimestampMismatchError",
+					"Document has been modified after you opened it"
+				);
+			}
+			cur.remarks = `${form.method} ran`;
+			return send(res, 200, { docs: [cur], message: "ok" });
+		}
 		if (cmd === "frappe.desk.form.save.savedocs") {
 			const doc = JSON.parse(form.doc);
 			const cur = docs[doc.name];
@@ -134,6 +173,7 @@ function createSite({ requireWorkstation = true } = {}) {
 			if (
 				form.action === "Submit" &&
 				requireWorkstation &&
+				doc.doctype === "WO Job Card" &&
 				!doc.custom_actual_workstation_
 			) {
 				return fail(
@@ -141,6 +181,13 @@ function createSite({ requireWorkstation = true } = {}) {
 					"ValidationError",
 					`Mention the Actual Workstation before submitting Job Card ${doc.name}`
 				);
+			}
+			if (
+				form.action === "Submit" &&
+				doc.doctype === "Stock Entry" &&
+				cur.remarks !== "get_items ran"
+			) {
+				return fail(res, "ValidationError", "run Get Items first");
 			}
 			const saved = { ...doc, docstatus: form.action === "Submit" ? 1 : 0 };
 			saved.modified = `2026-11-30 09:01:${String(++tick).padStart(2, "0")}.000000`;

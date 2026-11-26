@@ -151,11 +151,71 @@ function buildHar() {
 	return { log: { version: "1.2", creator: { name: "WebInspector" }, pages: [], entries } };
 }
 
-function writeHar() {
+// A second flow: create a new Stock Entry, open it, press a form button, submit.
+function buildCreateHar() {
+	const tmp = "new-stock-entry-x1y2z3";
+	const draft = {
+		doctype: "Stock Entry",
+		name: tmp,
+		__islocal: 1,
+		__unsaved: 1,
+		docstatus: 0,
+		stock_entry_type: "Material Transfer",
+		items: [
+			{
+				doctype: "Stock Entry Detail",
+				name: "new-stock-entry-detail-a1",
+				__islocal: 1,
+				item_code: "ITEM-1",
+				qty: 4,
+				idx: 1,
+			},
+		],
+	};
+	const saved = {
+		...draft,
+		name: "STE-REC-7",
+		modified: "2026-11-26 20:00:00.000000",
+		items: [{ ...draft.items[0], name: "row-rec-1", parent: "STE-REC-7" }],
+	};
+	delete saved.__islocal;
+	delete saved.__unsaved;
+	delete saved.items[0].__islocal;
+	const afterBtn = {
+		...saved,
+		remarks: "get_items ran",
+		modified: "2026-11-26 20:00:05.000000",
+	};
+	const routes = (route) => ({ routes: [{ creation: "2026-11-26 19:59:00", route }] });
+	const entries = [
+		entry("POST", "frappe.desk.doctype.route_history.route_history.deferred_insert", {
+			form: routes(`Form/Stock Entry/${tmp}`),
+		}),
+		entry("POST", "frappe.desk.form.save.savedocs", {
+			form: { doc: draft, action: "Save" },
+			body: { docs: [saved] },
+		}),
+		entry("GET", "frappe.desk.form.load.getdoc", {
+			query: { doctype: "Stock Entry", name: "STE-REC-7" },
+			body: { docs: [saved] },
+		}),
+		entry("POST", "run_doc_method", {
+			form: { docs: saved, method: "get_items", args: "" },
+			body: { docs: [afterBtn], message: "ok" },
+		}),
+		entry("POST", "frappe.desk.form.save.savedocs", {
+			form: { doc: afterBtn, action: "Submit" },
+			body: { docs: [{ ...afterBtn, docstatus: 1 }] },
+		}),
+	];
+	return { log: { version: "1.2", creator: { name: "WebInspector" }, pages: [], entries } };
+}
+
+function writeHar(build = buildHar, name = "job_card.har") {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "har-tester-"));
-	const file = path.join(dir, "job_card.har");
-	fs.writeFileSync(file, JSON.stringify(buildHar()));
+	const file = path.join(dir, name);
+	fs.writeFileSync(file, JSON.stringify(build()));
 	return file;
 }
 
-module.exports = { writeHar, ORIGIN };
+module.exports = { writeHar, buildCreateHar, ORIGIN };

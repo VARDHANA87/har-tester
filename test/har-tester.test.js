@@ -9,7 +9,7 @@ const { build, routeToPath } = require("../src/scenario");
 const { diffDoc, applyDiff } = require("../src/diff");
 const { check } = require("../src/expect");
 const { run, isWrite, mergeVars } = require("../src/runner");
-const { writeHar, ORIGIN } = require("./fixture");
+const { writeHar, buildCreateHar, ORIGIN } = require("./fixture");
 const { createSite } = require("./mock-frappe");
 
 const harPath = writeHar();
@@ -141,12 +141,12 @@ test("write detection treats POSTed getters as reads", () => {
 	assert.strictEqual(isWrite({ type: "save" }), true);
 });
 
-async function replay(siteOpts, runOpts = {}) {
+async function replay(siteOpts, runOpts = {}, har = harPath) {
 	const site = createSite(siteOpts);
 	const base = await site.listen();
 	const out = fs.mkdtempSync(path.join(os.tmpdir(), "har-tester-out-"));
 	try {
-		const report = await run(build(harPath), {
+		const report = await run(build(har), {
 			baseUrl: base,
 			vars: { wo_job_card: "JC-LIVE-1" },
 			user: "tester",
@@ -204,4 +204,32 @@ test("--read-only runs no writes", { timeout: 120000 }, async () => {
 	assert.ok(!site.log.some((l) => /savedocs|make_time_log|material_transfer/.test(l.cmd)));
 	assert.ok(site.log.some((l) => /get_all_bom_details/.test(l.cmd)));
 	assert.strictEqual(site.docs["JC-LIVE-1"].docstatus, 0);
+});
+
+const createHar = writeHar(buildCreateHar, "stock_entry.har");
+
+test("new documents and form buttons become replayable steps", () => {
+	const s = build(createHar);
+	assert.deepStrictEqual(s.vars, { stock_entry: "STE-REC-7" });
+	assert.deepStrictEqual(s.var_created_by, { stock_entry: 2 });
+	const [open, create, form, button, submit] = s.steps;
+	assert.strictEqual(open.path, "/app/stock-entry/new");
+	assert.strictEqual(create.new, true);
+	assert.strictEqual(create.assign, "stock_entry");
+	assert.strictEqual(create.doc.items[0].item_code, "ITEM-1");
+	assert.ok(!JSON.stringify(create.doc).includes("new-stock-entry"), "temporary names kept");
+	assert.strictEqual(form.path, "/app/stock-entry/{{stock_entry}}");
+	assert.deepStrictEqual(Object.keys(button.live_docs), ["docs"]);
+	assert.strictEqual(button.live_docs.docs.name, "{{stock_entry}}");
+	assert.ok(!("docs" in button.params), "stale document left in params");
+	assert.strictEqual(submit.name, "{{stock_entry}}");
+});
+
+test("replays document creation, a form button and submit", { timeout: 120000 }, async () => {
+	const { report, site } = await replay({}, { vars: {} }, createHar);
+	const fails = report.steps.filter((s) => s.status !== "pass");
+	assert.deepStrictEqual(fails, [], JSON.stringify(fails, null, 2));
+	assert.strictEqual(report.vars.stock_entry, "STE-LIVE-1");
+	assert.strictEqual(site.docs["STE-LIVE-1"].docstatus, 1);
+	assert.ok(!site.docs["STE-REC-7"], "should not touch the recorded document");
 });

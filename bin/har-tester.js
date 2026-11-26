@@ -9,6 +9,8 @@ const { build } = require("../src/scenario");
 const { run, label, isWrite } = require("../src/runner");
 
 const USAGE = `Usage:
+  har-tester <file.har>                             Guided mode: reads the HAR, asks what it
+                                                    needs, runs the test and opens the report
   har-tester plan     <file.har>                    Show the steps found in a HAR
   har-tester generate <file.har> [-o scenario.json] Write an editable scenario file
   har-tester run      <file.har|scenario.json> [options]
@@ -90,8 +92,26 @@ function printPlan(s) {
 	});
 }
 
+function printStep(r) {
+	const mark = { pass: "PASS", fail: "FAIL", skipped: "SKIP" }[r.status];
+	console.log(
+		`${mark} ${String(r.n).padStart(3)}. ${r.label}${r.ms != null ? ` (${r.ms} ms)` : ""}`
+	);
+	for (const f of r.fails) console.log(`       ${f}`);
+	if (r.note && r.status !== "skipped") console.log(`       ${r.note}`);
+}
+
 async function main() {
-	const [cmd, ...rest] = process.argv.slice(2);
+	const argv = process.argv.slice(2);
+	if (argv[0] && /\.(har|json)$/i.test(argv[0])) {
+		const opts = parseArgs(argv.slice(1));
+		const { wizard } = require("../src/wizard");
+		opts.onStep = printStep;
+		const report = await wizard(argv[0], opts);
+		process.exitCode = report.failed ? 1 : 0;
+		return;
+	}
+	const [cmd, ...rest] = argv;
 	const opts = parseArgs(rest);
 	if (!cmd || opts.help || !opts._[0]) return console.log(USAGE);
 	const file = opts._[0];
@@ -112,13 +132,7 @@ async function main() {
 	}
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	opts.out = opts.out || path.join("har-test-results", stamp);
-	opts.onStep = (r) => {
-		const mark = { pass: "PASS", fail: "FAIL", skipped: "SKIP" }[r.status];
-		console.log(
-			`${mark} ${String(r.n).padStart(3)}. ${r.label}${r.ms != null ? ` (${r.ms} ms)` : ""}`
-		);
-		for (const f of r.fails) console.log(`       ${f}`);
-	};
+	opts.onStep = printStep;
 	const report = await run(scenario, opts);
 	console.log(
 		`\n${report.passed} passed, ${report.failed} failed, ${report.skipped} skipped` +

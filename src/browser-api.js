@@ -4,9 +4,9 @@
 
 const { applyDiff } = require("./diff");
 
-async function frappeFetch(page, { http, path, params }) {
+async function frappeFetch(page, { http, path, params, json }) {
 	return page.evaluate(
-		async ({ http, path, params }) => {
+		async ({ http, path, params, json }) => {
 			const enc = new URLSearchParams();
 			for (const [k, v] of Object.entries(params || {})) {
 				enc.append(k, typeof v === "string" ? v : JSON.stringify(v));
@@ -21,6 +21,9 @@ async function frappeFetch(page, { http, path, params }) {
 			if (http === "GET") {
 				const qs = enc.toString();
 				if (qs) url += (url.includes("?") ? "&" : "?") + qs;
+			} else if (json) {
+				headers["Content-Type"] = "application/json";
+				opts.body = JSON.stringify(params || {});
 			} else {
 				headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8";
 				opts.body = enc.toString();
@@ -35,7 +38,7 @@ async function frappeFetch(page, { http, path, params }) {
 			}
 			return { status: r.status, body };
 		},
-		{ http, path, params }
+		{ http, path, params, json: !!json }
 	);
 }
 
@@ -54,12 +57,50 @@ async function getDoc(page, doctype, name) {
 
 // Load the live document, apply the recorded field changes, and save/submit it.
 async function saveDoc(page, step) {
-	const doc = applyDiff(await getDoc(page, step.doctype, step.name), step);
+	const doc = step.new
+		? asNewDoc(step.doc)
+		: applyDiff(await getDoc(page, step.doctype, step.name), step);
 	return frappeFetch(page, {
 		http: "POST",
 		path: "/api/method/frappe.desk.form.save.savedocs",
 		params: { doc: JSON.stringify(doc), action: step.action },
 	});
+}
+
+// Shape a stored new document the way the desk sends an unsaved form.
+function asNewDoc(body) {
+	const tmp = (dt) =>
+		`new-${dt.toLowerCase().replace(/[\s_]+/g, "-")}-${Math.random()
+			.toString(36)
+			.slice(2, 10)}`;
+	const doc = { ...body, name: tmp(body.doctype), docstatus: 0, __islocal: 1, __unsaved: 1 };
+	for (const [field, rows] of Object.entries(doc)) {
+		if (!Array.isArray(rows)) continue;
+		doc[field] = rows.map((row, i) =>
+			row && typeof row === "object" && row.doctype
+				? {
+						...row,
+						name: tmp(row.doctype),
+						parent: doc.name,
+						parentfield: field,
+						parenttype: doc.doctype,
+						idx: i + 1,
+						__islocal: 1,
+						__unsaved: 1,
+				  }
+				: row
+		);
+	}
+	return doc;
+}
+
+// Run a recorded call, rebuilding any document parameters from the live copy first.
+async function callStep(page, step) {
+	const params = { ...step.params };
+	for (const [key, d] of Object.entries(step.live_docs || {})) {
+		params[key] = applyDiff(await getDoc(page, d.doctype, d.name), d);
+	}
+	return frappeFetch(page, { ...step, params });
 }
 
 // The site's own clock/timezone, in Frappe's "YYYY-MM-DD HH:mm:ss" format.
@@ -116,4 +157,4 @@ async function lookup(page, expr, ctx) {
 	return doc[field];
 }
 
-module.exports = { frappeFetch, saveDoc, resolve };
+module.exports = { frappeFetch, saveDoc, callStep, resolve };

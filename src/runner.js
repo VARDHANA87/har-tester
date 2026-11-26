@@ -3,7 +3,8 @@
 
 const fs = require("fs");
 const path = require("path");
-const { frappeFetch, saveDoc, resolve } = require("./browser-api");
+const { callStep, saveDoc, resolve } = require("./browser-api");
+const { returnedName } = require("./doc-steps");
 const { check } = require("./expect");
 const { writeReport } = require("./report");
 
@@ -149,10 +150,16 @@ async function run(scenario, opts) {
 					const res =
 						step.type === "save"
 							? await saveDoc(page, step)
-							: await frappeFetch(page, step);
+							: await callStep(page, step);
 					r.http_status = res.status;
 					r.fails = check(step.expect, res);
 					if (r.fails.length) r.response = res.body;
+					// A step that created a document: later steps use the name the server chose.
+					const created = returnedName(res.body);
+					if (step.assign && created && !r.fails.length) {
+						ctx.vars[step.assign] = created.name;
+						r.note = `created ${created.doctype} ${created.name} -> {{${step.assign}}}`;
+					}
 				}
 			} catch (err) {
 				r.fails.push(String(err.message || err).split("\n")[0]);
@@ -201,6 +208,7 @@ function mergeVars(defaults, overrides) {
 
 function label(step) {
 	if (step.type === "goto") return `open ${step.path}`;
+	if (step.type === "save" && step.new) return `${step.action} new ${step.doctype}`;
 	if (step.type === "save") return `${step.action} ${step.doctype} ${step.name}`;
 	return `${step.http} ${String(step.path).replace("/api/method/", "")}`;
 }

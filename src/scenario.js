@@ -3,9 +3,8 @@
 
 const { readCalls, isRouteCall } = require("./har");
 const { diffDoc } = require("./diff");
-
-const DATETIME_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/;
-const DAY_MS = 24 * 3600 * 1000;
+const { isNewDoc, newDocBody, returnedName, extractLiveDocs } = require("./doc-steps");
+const { linkedFieldVars, templatize, liftValueVars } = require("./vars");
 
 const slug = (doctype) => doctype.toLowerCase().replace(/[\s_]+/g, "-");
 const varName = (doctype) => doctype.toLowerCase().replace(/\W+/g, "_");
@@ -14,7 +13,10 @@ const varName = (doctype) => doctype.toLowerCase().replace(/\W+/g, "_");
 function routeToPath(route) {
 	const parts = route.split("/");
 	const [view, doctype, rest] = parts;
-	if (view === "Form" && doctype) return `/app/${slug(doctype)}/${parts.slice(2).join("/")}`;
+	if (view === "Form" && doctype) {
+		const name = parts.slice(2).join("/");
+		return `/app/${slug(doctype)}/${/^new-/.test(name) ? "new" : name}`;
+	}
 	if (view === "List" && doctype) {
 		return `/app/${slug(doctype)}${
 			rest && rest !== "List" ? "/view/" + rest.toLowerCase() : ""
@@ -55,6 +57,7 @@ function build(harPath, opts = {}) {
 	const vars = {}; // var -> recorded value
 	const varDoctypes = {}; // var -> its doctype, used to resolve {{var.field}}
 	const docVars = new Map(); // "Doctype::name" -> var
+	const createdBy = {}; // var -> step number that creates the document
 	const steps = [];
 	const seenReads = new Set();
 	const origin = calls.length ? calls[0].origin : null;
@@ -90,6 +93,26 @@ function build(harPath, opts = {}) {
 			goto(`/app/${slug(doctype)}/${name}`, { form: { doctype, name } });
 			continue;
 		}
+		if (call.cmd === "frappe.desk.form.save.savedocs" && isNewDoc(call.params.doc)) {
+			const doc = call.params.doc;
+			const step = {
+				type: "save",
+				new: true,
+				doctype: doc.doctype,
+				action: call.params.action || "Save",
+				doc: newDocBody(doc),
+				expect: expectFor(call),
+			};
+			const saved = firstDoc(call.body);
+			if (saved) {
+				step.expect.docstatus = saved.docstatus;
+				step.assign = docVar(saved.doctype, saved.name);
+				createdBy[step.assign] = steps.length + 1;
+				remember(saved);
+			}
+			steps.push(step);
+			continue;
+		}
 		if (call.cmd === "frappe.desk.form.save.savedocs") {
 			const doc = call.params.doc;
 			const prev = docs.get(`${doc.doctype}::${doc.name}`);
@@ -114,19 +137,42 @@ function build(harPath, opts = {}) {
 		const sig = JSON.stringify([call.httpMethod, call.path, call.params, call.status]);
 		if (call.httpMethod === "GET" && seenReads.has(sig)) continue;
 		seenReads.add(sig);
-		steps.push({
+		const { live, rest } = extractLiveDocs(call.params, docs);
+		const step = {
 			type: "call",
 			http: call.httpMethod,
 			path: call.path,
-			params: call.params,
+			params: rest,
 			expect: expectFor(call),
-		});
+		};
+		if (Object.keys(live).length) step.live_docs = live;
+		if (call.json) step.json = true;
+		// frappe.client.insert / save / submit return the document: track it, and capture
+		// the name of anything the call created.
+		const returned = returnedName(call.body);
+		if (returned && returned.doctype) {
+			const key = `${returned.doctype}::${returned.name}`;
+			const sentNew = Object.values(call.params).some(
+				(v) =>
+					v &&
+					typeof v === "object" &&
+					v.doctype === returned.doctype &&
+					(!v.name || isNewDoc(v))
+			);
+			if (sentNew && !docVars.has(key)) {
+				step.assign = docVar(returned.doctype, returned.name);
+				createdBy[step.assign] = steps.length + 1;
+			}
+			remember(returned);
+		}
+		steps.push(step);
 	}
 
 	// Replace recorded document names with variables so the scenario can target another record.
 	for (const s of steps) {
 		if (s.form) docVar(s.form.doctype, s.form.name);
-		if (s.type === "save") docVar(s.doctype, s.name);
+		if (s.type === "save" && !s.new) docVar(s.doctype, s.name);
+		for (const d of Object.values(s.live_docs || {})) docVar(d.doctype, d.name);
 	}
 	const names = new Map([...docVars].map(([k, v]) => [k.split("::")[1], v]));
 	const linkVars = linkedFieldVars(docs, docVars);
@@ -140,69 +186,9 @@ function build(harPath, opts = {}) {
 		recorded_at: calls.length ? calls[0].time : null,
 		vars,
 		var_doctypes: varDoctypes,
+		var_created_by: createdBy,
 		steps: templated,
 	};
-}
-
-// Inputs a tester usually wants to change per run. Their recorded values become defaults in
-// `vars` and the steps reference them as {{completed_qty}}.
-const VALUE_VARS = ["completed_qty"];
-
-function liftValueVars(steps, vars) {
-	const walk = (node) => {
-		if (!node || typeof node !== "object") return;
-		for (const [k, v] of Object.entries(node)) {
-			if (VALUE_VARS.includes(k) && (typeof v === "number" || typeof v === "string")) {
-				if (typeof v === "string" && v.includes("{{")) continue;
-				let name = k;
-				for (let i = 2; vars[name] !== undefined && vars[name] !== v; i++)
-					name = `${k}_${i}`;
-				vars[name] = v;
-				node[k] = `{{${name}}}`;
-			} else {
-				walk(v);
-			}
-		}
-	};
-	walk(steps);
-}
-
-// Values of the main documents (e.g. the job card's work_order) that other calls reuse.
-// They become {{wo_job_card.work_order}} so they follow the document chosen at run time.
-function linkedFieldVars(docs, docVars) {
-	const out = new Map();
-	for (const [key, v] of docVars) {
-		const doc = docs.get(key);
-		if (!doc) continue;
-		for (const [field, value] of Object.entries(doc)) {
-			if (field === "name" || typeof value !== "string") continue;
-			if (value.length >= 6 && /\d/.test(value) && /[-/]/.test(value) && !out.has(value)) {
-				out.set(value, `${v}.${field}`);
-			}
-		}
-	}
-	return out;
-}
-
-function templatize(value, names, linkVars, recordedAt) {
-	if (Array.isArray(value)) return value.map((v) => templatize(v, names, linkVars, recordedAt));
-	if (value && typeof value === "object") {
-		const out = {};
-		for (const [k, v] of Object.entries(value)) {
-			out[k] = templatize(v, names, linkVars, recordedAt);
-		}
-		return out;
-	}
-	if (typeof value !== "string") return value;
-	if (names.has(value)) return `{{${names.get(value)}}}`;
-	if (linkVars.has(value)) return `{{${linkVars.get(value)}}}`;
-	if (DATETIME_RE.test(value)) {
-		const t = Date.parse(value.replace(" ", "T") + "Z");
-		if (Math.abs(t - recordedAt) < DAY_MS) return "{{now}}";
-	}
-	let out = value;
-	for (const [name, v] of names) out = out.split(name).join(`{{${v}}}`);
-	return out;
 }
 
 module.exports = { build, routeToPath };

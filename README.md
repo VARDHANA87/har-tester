@@ -44,6 +44,40 @@ Variable {{wo_job_card}} = U5-26-27JOB30848
 * **Expected failures are tests too**: a recorded `417 ValidationError` is asserted, so if a
   validation stops firing, the run fails.
 
+## Quick start: just give it a HAR
+
+**Windows:** drag the `.har` file onto **`har-tester.cmd`**. On first use it installs what it
+needs, then asks a few questions.
+
+**Any OS:**
+```bash
+node bin/har-tester.js "path/to/recording.har"
+```
+
+The tool:
+1. reads the HAR and saves a clean, editable `recording.scenario.json` next to it (no cookies,
+   tokens or headers), and lists the steps it found
+2. asks for the record to use for each variable (default: the recorded one), the site URL, login
+   and password (hidden)
+3. runs read-only unless you type `yes` to allow saves/submits
+4. opens the HTML report
+
+On the next run with the same HAR it offers to reuse your edited scenario file.
+
+### What recordings work
+
+Any Frappe / ERPNext desk flow, not just WO Job Card:
+
+| In the recording | How it is replayed |
+| --- | --- |
+| Opening lists, forms, workspaces | Opens the same pages and waits for the form to load |
+| Saving / submitting an existing document | Your field changes are applied to the live document |
+| **Creating a new document** (New → Save) | Created again; the name the server gives it is captured and later steps use it |
+| **Form buttons** (`run_doc_method`), `frappe.client.save/submit/insert` | The posted document is rebuilt from the live copy, so no "document has been modified" errors |
+| Whitelisted API calls (your app's methods) | Sent with the same arguments, names swapped for variables |
+| `/api/resource` calls with JSON bodies | Sent as JSON |
+| Validation errors (HTTP 417) | Checked: the same error must happen again |
+
 ## Install
 
 ```bash
