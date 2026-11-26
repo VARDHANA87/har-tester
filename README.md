@@ -44,6 +44,8 @@ Variable {{wo_job_card}} = U5-26-27JOB30848
 * **Expected failures are tests too**: a recorded `417 ValidationError` is asserted, so if a
   validation stops firing, the run fails.
 
+> Full install guide for Windows, Linux and headless servers: [SETUP.md](SETUP.md)
+
 ## Quick start: just give it a HAR
 
 **Windows:** drag the `.har` file onto **`har-tester.cmd`**. On first use it installs what it
