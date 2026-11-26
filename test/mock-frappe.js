@@ -4,6 +4,7 @@
 "use strict";
 
 const http = require("http");
+const { jobCardForm } = require("./mock-form");
 
 const CSRF = "test-csrf-token";
 
@@ -36,6 +37,13 @@ function createSite({ requireWorkstation = true } = {}) {
 		});
 
 	function desk(path) {
+		const jc = path.match(/^\/app\/wo-job-card\/([^/]+)$/);
+		if (jc && jc[1] !== "new") {
+			return `<!doctype html><html><body><script>
+				window.frappe = { boot: {}, csrf_token: "${CSRF}",
+					datetime: { now_datetime: () => "2026-11-30 09:15:00" } };</script>
+				${jobCardForm(decodeURIComponent(jc[1]))}</body></html>`;
+		}
 		const m = path.match(/^\/app\/[\w-]+\/([^/]+)$/);
 		const formScript =
 			m && m[1] !== "new"

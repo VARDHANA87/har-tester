@@ -7,7 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
 const { execFile } = require("child_process");
-const { build } = require("./scenario");
+const { loadInputs, kindOf } = require("./load");
 const { run, label, isWrite } = require("./runner");
 
 // Line-based prompts that also work when answers are piped in (lines are queued, not lost).
@@ -60,23 +60,34 @@ function openFile(file) {
 	execFile(cmd, args, () => {});
 }
 
-async function wizard(harPath, opts = {}) {
-	if (!fs.existsSync(harPath)) throw new Error(`file not found: ${harPath}`);
-	const scenarioPath = harPath.replace(/\.har$/i, "") + ".scenario.json";
+async function wizard(files, opts = {}) {
+	files = [].concat(files);
+	const kinds = files.map((f) => kindOf(f).kind);
+	// Name the scenario after the Recorder file if there is one, else the HAR.
+	const main = files[kinds.indexOf("recorder")] || files[0];
+	const savedScenario = kinds.length === 1 && kinds[0] === "scenario";
+	const scenarioPath = savedScenario
+		? files[0]
+		: main.replace(/\.(har|json)$/i, "") + ".scenario.json";
+	const harPath = main;
 	const rl = prompter();
 	try {
 		let scenario;
-		if (
+		if (savedScenario) {
+			scenario = JSON.parse(fs.readFileSync(scenarioPath, "utf8"));
+		} else if (
 			fs.existsSync(scenarioPath) &&
 			yes(await rl.ask(`Use your edited ${path.basename(scenarioPath)}? (y/n)`, "y"))
 		) {
 			scenario = JSON.parse(fs.readFileSync(scenarioPath, "utf8"));
 		} else {
-			scenario = build(harPath, opts);
+			scenario = loadInputs(files, opts).scenario;
+			for (const w of scenario.warnings || []) console.log(`note: ${w}`);
 			if (!scenario.steps.length) {
 				throw new Error(
-					"no Frappe API calls found in this HAR. Record with DevTools > Network open, " +
-						"'Preserve log' ticked, and save with 'Save all as HAR with content'."
+					"nothing to replay in this recording. For a HAR: DevTools > Network with " +
+						"'Preserve log' ticked, then 'Save all as HAR with content'. For the Recorder: " +
+						"record the flow, then 'Export as JSON'."
 				);
 			}
 			fs.writeFileSync(scenarioPath, JSON.stringify(scenario, null, 2) + "\n");

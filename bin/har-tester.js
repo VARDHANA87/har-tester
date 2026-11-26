@@ -5,15 +5,21 @@
 
 const fs = require("fs");
 const path = require("path");
-const { build } = require("../src/scenario");
+const { loadInputs } = require("../src/load");
 const { run, label, isWrite } = require("../src/runner");
 
 const USAGE = `Usage:
-  har-tester <file.har>                             Guided mode: reads the HAR, asks what it
-                                                    needs, runs the test and opens the report
-  har-tester plan     <file.har>                    Show the steps found in a HAR
-  har-tester generate <file.har> [-o scenario.json] Write an editable scenario file
-  har-tester run      <file.har|scenario.json> [options]
+  har-tester <files>                    Guided mode: reads the files, asks what it needs,
+                                        runs the test and opens the report
+  har-tester plan     <files>           Show the steps that will run
+  har-tester generate <files> [-o out]  Write an editable scenario file
+  har-tester run      <files> [options]
+
+<files> is one of:
+  flow.har                              Replay the recorded API calls through the browser
+  recording.json                        Chrome Recorder export: replay the clicks and typing
+  recording.json flow.har               Replay the clicks; check results against the HAR
+  flow.scenario.json                    A scenario saved by generate / guided mode
 
 Run options:
   --base-url URL        Site to test (default: the site the HAR was recorded on)
@@ -69,9 +75,10 @@ function parseArgs(argv) {
 	return opts;
 }
 
-function loadScenario(file, opts) {
-	if (/\.har$/i.test(file)) return build(file, opts);
-	return JSON.parse(fs.readFileSync(file, "utf8"));
+function loadScenario(files, opts) {
+	const { scenario } = loadInputs(files, opts);
+	for (const w of scenario.warnings || []) console.log(`note: ${w}`);
+	return scenario;
 }
 
 function printPlan(s) {
@@ -104,10 +111,10 @@ function printStep(r) {
 async function main() {
 	const argv = process.argv.slice(2);
 	if (argv[0] && /\.(har|json)$/i.test(argv[0])) {
-		const opts = parseArgs(argv.slice(1));
+		const opts = parseArgs(argv);
 		const { wizard } = require("../src/wizard");
 		opts.onStep = printStep;
-		const report = await wizard(argv[0], opts);
+		const report = await wizard(opts._, opts);
 		process.exitCode = report.failed ? 1 : 0;
 		return;
 	}
@@ -115,11 +122,12 @@ async function main() {
 	const opts = parseArgs(rest);
 	if (!cmd || opts.help || !opts._[0]) return console.log(USAGE);
 	const file = opts._[0];
-	const scenario = loadScenario(file, opts);
+	const scenario = loadScenario(opts._, opts);
 
 	if (cmd === "plan") return printPlan(scenario);
 	if (cmd === "generate") {
-		const out = opts.output || file.replace(/\.har$/i, "") + ".scenario.json";
+		const out =
+			opts.output || file.replace(/(\.scenario)?\.(har|json)$/i, "") + ".scenario.json";
 		fs.writeFileSync(out, JSON.stringify(scenario, null, 2) + "\n");
 		return console.log(`Wrote ${out} (${scenario.steps.length} steps)`);
 	}

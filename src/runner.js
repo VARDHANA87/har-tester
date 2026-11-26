@@ -5,6 +5,8 @@ const fs = require("fs");
 const path = require("path");
 const { callStep, saveDoc, resolve } = require("./browser-api");
 const { returnedName } = require("./doc-steps");
+const { runUi, uiLabel } = require("./ui");
+const { trackApi, apiIdle, verifyCalls } = require("./api-log");
 const { check } = require("./expect");
 const { writeReport } = require("./report");
 
@@ -83,7 +85,9 @@ async function runGoto(page, base, step) {
 const READ_NAME_RE = /^(get|fetch|search|validate|load|check|has|is)_?/;
 
 function isWrite(step) {
-	if (step.type === "save") return true;
+	if (step.type === "save" || step.type === "verify_calls") return true;
+	if (step.type === "ui")
+		return ["click", "doubleClick", "change", "press"].includes(step.action);
 	if (step.type !== "call" || step.http === "GET") return false;
 	if (step.write !== undefined) return !!step.write; // explicit override in the scenario
 	const method = String(step.path).split("/").pop().split(".").pop();
@@ -112,10 +116,11 @@ async function run(scenario, opts) {
 	const context = await browser.newContext({
 		baseURL: base,
 		ignoreHTTPSErrors: !!opts.insecure,
-		viewport: { width: 1440, height: 900 },
+		viewport: scenario.viewport || { width: 1440, height: 900 },
 		storageState: opts.storageState || undefined,
 	});
 	const page = await context.newPage();
+	const api = trackApi(page);
 	const jsErrors = [];
 	page.on("pageerror", (err) => jsErrors.push(String(err.message || err)));
 
@@ -140,12 +145,35 @@ async function run(scenario, opts) {
 				continue;
 			}
 			jsErrors.length = 0;
+			api.beginStep(n);
 			const t0 = Date.now();
 			try {
 				const step = await resolve(page, raw, ctx);
 				r.label = label(step);
 				if (step.type === "goto") {
 					Object.assign(r, await runGoto(page, base, step));
+				} else if (step.type === "ui") {
+					await runUi(page, base, step);
+					if (step.action === "navigate" && step.path.startsWith("/app"))
+						await waitForDesk(page, base);
+					await apiIdle(page, api);
+					r.ui_messages = await uiMessages(page);
+					for (const l of api.log.filter((x) => x.step === n && x.status >= 400)) {
+						const expected = (scenario.expected_errors || []).some(
+							(e) =>
+								e.cmd === l.cmd &&
+								e.status === l.status &&
+								(!e.action || e.action === l.action)
+						);
+						const what = `${l.cmd}${l.action ? ` (${l.action})` : ""} returned HTTP ${
+							l.status
+						}`;
+						if (expected)
+							r.note = `${what} - expected, the HAR recorded the same error`;
+						else r.fails.push(what);
+					}
+				} else if (step.type === "verify_calls") {
+					r.fails = verifyCalls(step.calls, api.log);
 				} else {
 					const res =
 						step.type === "save"
@@ -168,7 +196,8 @@ async function run(scenario, opts) {
 			r.js_errors = [...jsErrors];
 			if (opts.strict && jsErrors.length) r.fails.push(`uncaught JS error: ${jsErrors[0]}`);
 			if (r.fails.length) r.status = "fail";
-			if (raw.type === "goto" || r.status === "fail") {
+			const isNav = raw.type === "goto" || (raw.type === "ui" && raw.action === "navigate");
+			if (isNav || r.status === "fail") {
 				r.screenshot = `screenshots/step-${String(n).padStart(2, "0")}.png`;
 				await page.screenshot({ path: path.join(outDir, r.screenshot) }).catch(() => {});
 			}
@@ -207,6 +236,9 @@ function mergeVars(defaults, overrides) {
 }
 
 function label(step) {
+	if (step.type === "ui") return uiLabel(step);
+	if (step.type === "verify_calls")
+		return `check ${step.calls.length} recorded server action(s) happened`;
 	if (step.type === "goto") return `open ${step.path}`;
 	if (step.type === "save" && step.new) return `${step.action} new ${step.doctype}`;
 	if (step.type === "save") return `${step.action} ${step.doctype} ${step.name}`;

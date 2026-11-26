@@ -64,6 +64,28 @@ The tool:
 
 On the next run with the same HAR it offers to reuse your edited scenario file.
 
+### Chrome Recorder: replay the real clicks
+
+A HAR replays the *API calls* your clicks made. To test the *UI itself* (buttons, fields,
+dialogs), also record the flow with Chrome's Recorder:
+
+1. DevTools → ⋮ → **More tools → Recorder** → **Create a new recording**.
+2. Do the flow in the desk, then stop and choose **Export → JSON**.
+3. Ideally keep DevTools' **Network** tab recording at the same time and save the HAR too.
+
+Then drag **both files** onto `har-tester.cmd` (or `node bin/har-tester.js recording.json flow.har`):
+
+| You give it | What it does |
+| --- | --- |
+| `recording.json` | Opens the pages, clicks and types exactly as recorded. A step fails if the site returns an API error. |
+| `recording.json` + `flow.har` | Same clicks, checked against the HAR: errors the HAR also had (e.g. the "Actual Workstation" 417) count as expected, and a final step checks that every server action from the HAR happened again with the same result. A validation that stops firing fails the test. |
+
+* Recorded **login steps are dropped** (the tool logs in itself), so a password typed during
+  recording never ends up in the scenario file.
+* Each step's selector alternatives (CSS, ARIA, XPath, text) are tried in order and the first
+  visible match is used, so a changed CSS class doesn't break the test if the label still matches.
+* Document names in the recording become variables just like with a HAR (`{{wo_job_card}}`).
+
 ### What recordings work
 
 Any Frappe / ERPNext desk flow, not just WO Job Card:
