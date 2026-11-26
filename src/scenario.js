@@ -132,6 +132,7 @@ function build(harPath, opts = {}) {
 	const linkVars = linkedFieldVars(docs, docVars);
 	const tpl = (value) => templatize(value, names, linkVars, recordedAt);
 	const templated = steps.map((s) => tpl(s));
+	liftValueVars(templated, vars);
 
 	return {
 		description: `Generated from ${require("path").basename(harPath)}`,
@@ -141,6 +142,29 @@ function build(harPath, opts = {}) {
 		var_doctypes: varDoctypes,
 		steps: templated,
 	};
+}
+
+// Inputs a tester usually wants to change per run. Their recorded values become defaults in
+// `vars` and the steps reference them as {{completed_qty}}.
+const VALUE_VARS = ["completed_qty"];
+
+function liftValueVars(steps, vars) {
+	const walk = (node) => {
+		if (!node || typeof node !== "object") return;
+		for (const [k, v] of Object.entries(node)) {
+			if (VALUE_VARS.includes(k) && (typeof v === "number" || typeof v === "string")) {
+				if (typeof v === "string" && v.includes("{{")) continue;
+				let name = k;
+				for (let i = 2; vars[name] !== undefined && vars[name] !== v; i++)
+					name = `${k}_${i}`;
+				vars[name] = v;
+				node[k] = `{{${name}}}`;
+			} else {
+				walk(v);
+			}
+		}
+	};
+	walk(steps);
 }
 
 // Values of the main documents (e.g. the job card's work_order) that other calls reuse.

@@ -102,7 +102,7 @@ async function run(scenario, opts) {
 	fs.mkdirSync(path.join(outDir, "screenshots"), { recursive: true });
 
 	const ctx = {
-		vars: { ...scenario.vars, ...opts.vars },
+		vars: mergeVars(scenario.vars || {}, opts.vars || {}),
 		varDoctypes: scenario.var_doctypes || {},
 	};
 	const launch = { headless: !opts.headed, slowMo: opts.slowMo || 0 };
@@ -186,10 +186,23 @@ async function run(scenario, opts) {
 	return report;
 }
 
+// --var values arrive as text; keep them numeric where the scenario's default is a number.
+function mergeVars(defaults, overrides) {
+	const out = { ...defaults };
+	for (const [k, v] of Object.entries(overrides)) {
+		const numeric = typeof defaults[k] === "number";
+		if (numeric && (v.trim() === "" || isNaN(Number(v)))) {
+			throw new Error(`--var ${k} must be a number, got "${v}"`);
+		}
+		out[k] = numeric ? Number(v) : v;
+	}
+	return out;
+}
+
 function label(step) {
 	if (step.type === "goto") return `open ${step.path}`;
 	if (step.type === "save") return `${step.action} ${step.doctype} ${step.name}`;
 	return `${step.http} ${String(step.path).replace("/api/method/", "")}`;
 }
 
-module.exports = { run, label, isWrite };
+module.exports = { run, label, isWrite, mergeVars };

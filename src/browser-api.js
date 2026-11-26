@@ -90,6 +90,9 @@ async function resolve(page, value, ctx) {
 		return out;
 	}
 	if (typeof value !== "string" || !value.includes("{{")) return value;
+	// A value that is only a placeholder keeps the variable's type (numbers stay numbers).
+	const whole = value.match(/^\{\{\s*([\w.]+)\s*\}\}$/);
+	if (whole) return lookup(page, whole[1], ctx);
 	const re = /\{\{\s*([\w.]+)\s*\}\}/g;
 	let out = value;
 	for (const [, expr] of [...value.matchAll(re)]) {

@@ -102,6 +102,16 @@ function buildHar() {
 				},
 			},
 		}),
+		entry("POST", "suttati.suttati.doctype.wo_job_card.wo_job_card.make_time_log", {
+			form: {
+				args: {
+					job_card_id: "JC-REC-9",
+					complete_time: local(clock),
+					status: "Complete",
+					completed_qty: 10,
+				},
+			},
+		}),
 		entry("GET", "frappe.desk.form.load.getdoc", {
 			query: { doctype: "WO Job Card", name: "JC-REC-9" },
 			body: { docs: [v2] },

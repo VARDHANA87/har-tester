@@ -8,7 +8,7 @@ const path = require("path");
 const { build, routeToPath } = require("../src/scenario");
 const { diffDoc, applyDiff } = require("../src/diff");
 const { check } = require("../src/expect");
-const { run, isWrite } = require("../src/runner");
+const { run, isWrite, mergeVars } = require("../src/runner");
 const { writeHar, ORIGIN } = require("./fixture");
 const { createSite } = require("./mock-frappe");
 
@@ -24,13 +24,14 @@ test("routes map to desk URLs", () => {
 test("scenario drops noise, templatises names and keeps the expected failure", () => {
 	const s = build(harPath);
 	assert.strictEqual(s.base_url, ORIGIN);
-	assert.deepStrictEqual(s.vars, { wo_job_card: "JC-REC-9" });
+	assert.deepStrictEqual(s.vars, { wo_job_card: "JC-REC-9", completed_qty: 10 });
 	assert.deepStrictEqual(s.var_doctypes, { wo_job_card: "WO Job Card" });
 
 	const kinds = s.steps.map((x) => x.type);
 	assert.deepStrictEqual(kinds, [
 		"goto",
 		"goto",
+		"call",
 		"call",
 		"call",
 		"call",
@@ -45,8 +46,9 @@ test("scenario drops noise, templatises names and keeps the expected failure", (
 	assert.ok(flat.includes("{{wo_job_card.work_order}}"), "linked work order not templated");
 	assert.ok(flat.includes("{{wo_job_card.bom_no}}"), "linked BOM not templated");
 	assert.strictEqual(s.steps[4].params.args.start_time, "{{now}}");
+	assert.strictEqual(s.steps[5].params.args.completed_qty, "{{completed_qty}}");
 
-	const [failSubmit, save, submit] = s.steps.slice(6);
+	const [failSubmit, save, submit] = s.steps.slice(7);
 	assert.deepStrictEqual(failSubmit.expect, {
 		status: 417,
 		exc_type: "ValidationError",
@@ -113,6 +115,20 @@ test("expectation checks", () => {
 	);
 });
 
+test("--var keeps numeric variables numeric", () => {
+	assert.deepStrictEqual(
+		mergeVars({ completed_qty: 10, jc: "A" }, { completed_qty: "12", jc: "7" }),
+		{
+			completed_qty: 12,
+			jc: "7",
+		}
+	);
+	assert.throws(
+		() => mergeVars({ completed_qty: 10 }, { completed_qty: "ten" }),
+		/must be a number/
+	);
+});
+
 test("write detection treats POSTed getters as reads", () => {
 	assert.strictEqual(
 		isWrite({ type: "call", http: "POST", path: "/api/method/a.b.get_all_bom_details" }),
@@ -154,8 +170,22 @@ test(
 		assert.strictEqual(site.docs["JC-LIVE-1"].docstatus, 1);
 		assert.strictEqual(site.docs["JC-LIVE-1"].custom_actual_workstation_, "Manual Deburring");
 		assert.strictEqual(site.docs["JC-LIVE-1"].time_logs[0].start_time, "2026-11-30 09:15:00");
+		assert.strictEqual(site.docs["JC-LIVE-1"].time_logs[1].completed_qty, 10);
 		assert.ok(fs.existsSync(path.join(out, "report.html")));
 		assert.ok(fs.existsSync(path.join(out, "screenshots", "step-01.png")));
+	}
+);
+
+test(
+	"--var completed_qty overrides the recorded quantity as a number",
+	{ timeout: 120000 },
+	async () => {
+		const { report, site } = await replay(
+			{},
+			{ vars: { wo_job_card: "JC-LIVE-1", completed_qty: "12" } }
+		);
+		assert.strictEqual(report.failed, 0);
+		assert.strictEqual(site.docs["JC-LIVE-1"].time_logs[1].completed_qty, 12);
 	}
 );
 

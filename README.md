@@ -35,6 +35,9 @@ Variable {{wo_job_card}} = U5-26-27JOB30848
   different record. Values taken from that document (work order, BOM, …) become
   `{{wo_job_card.work_order}}` and are read from the live document at run time. Timestamps
   from the recording become `{{now}}`.
+* **Inputs you change per run become variables too.** `completed_qty` is lifted into `vars`
+  with the recorded value as its default, so `--var completed_qty=12` changes it. A field that
+  is only a placeholder keeps the variable's type, so numbers are sent as numbers.
 * **Saves are stored as field changes**, not whole documents. At run time the live document is
   loaded, the changes are applied and it is saved or submitted. Replaying the recorded document
   as-is would fail with `TimestampMismatchError`.
