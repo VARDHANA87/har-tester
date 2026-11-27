@@ -4,6 +4,8 @@ Automated browser testing for Frappe / ERPNext, built from recordings you make i
 
 > 📘 New user? Start with the **[User Guide](USER_GUIDE.md)**: record → run → read the report, step by step.
 >
+> 🪟 On Windows? Follow **[WINDOWS.md](WINDOWS.md)**: 10 steps, no WSL needed.
+>
 > Full install guide for Windows, Linux and headless servers: **[SETUP.md](SETUP.md)**
 
 ---
@@ -122,6 +124,9 @@ submit*, and save the browser's recording of it. har-tester then:
 ## 4. Setup
 
 ### Windows
+
+> 🪟 Runs natively, **no WSL needed**. Full step-by-step Windows guide, including
+> drag-and-drop, Task Scheduler and troubleshooting: **[WINDOWS.md](WINDOWS.md)**
 
 1. Install **Node.js LTS** from https://nodejs.org (default options), then open a **new**
    PowerShell window and check:
@@ -352,6 +357,7 @@ More fixes (Linux libraries, proxies, self-signed HTTPS): [SETUP.md](SETUP.md#tr
 
 ```
 USER_GUIDE.md         step-by-step guide for testers and consultants
+WINDOWS.md            step-by-step Windows setup and use (no WSL)
 SETUP.md              install guide (Windows, Linux, servers, CI)
 bin/har-tester.js     command line (guided mode, plan, generate, run)
 har-tester.cmd        Windows drag-and-drop launcher

@@ -3,7 +3,8 @@
 A step-by-step guide for people who use ERPNext and want to test it, with no programming
 needed. The example tests the **WO Job Card** flow: *start job → complete → submit*.
 
-Not installed yet? Do **[README → Setup](README.md#4-setup)** first. It takes about 5 minutes.
+Not installed yet? On Windows follow **[WINDOWS.md](WINDOWS.md)**, otherwise
+**[README → Setup](README.md#4-setup)**. It takes about 5 minutes.
 
 ---
 
