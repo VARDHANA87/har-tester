@@ -92,7 +92,7 @@ submit*, and save the browser's recording of it. har-tester then:
 
 | Requirement | Details |
 | --- | --- |
-| **Computer** | Windows 10/11, Linux (Ubuntu 20.04+, Debian 11+, Fedora) or macOS |
+| **Computer** | Windows 10/11 (runs natively, **no WSL needed**), Linux (Ubuntu 20.04+, Debian 11+, Fedora) or macOS |
 | **Node.js** | Version 18 or newer (20 or 22 recommended). Free from https://nodejs.org |
 | **Disk space** | About 500 MB (mostly the Chromium browser) |
 | **Internet** | For the one-time install (npm and the Chromium download) |

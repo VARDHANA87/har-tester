@@ -7,7 +7,7 @@
     "har-tester": "bin/har-tester.js"
   },
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/har-tester.test.js test/recorder.test.js",
     "har-tester": "node bin/har-tester.js"
   },
   "engines": {
