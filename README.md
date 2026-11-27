@@ -2,6 +2,8 @@
 
 Automated browser testing for Frappe / ERPNext, built from recordings you make in Chrome.
 
+> 📘 New user? Start with the **[User Guide](USER_GUIDE.md)**: record → run → read the report, step by step.
+>
 > Full install guide for Windows, Linux and headless servers: **[SETUP.md](SETUP.md)**
 
 ---
@@ -39,7 +41,52 @@ submit*, and save the browser's recording of it. har-tester then:
 
 ---
 
-## 2. User requirements
+## 2. Who uses this tool, and for what
+
+### Who it's for
+
+| Who | How they use it |
+| --- | --- |
+| **Functional consultants / implementers** | Record the business flows they configured (job cards, stock entries, sales orders). Re-run them after every change to prove nothing broke. |
+| **QA / testers** | Turn manual test cases into recordings once, then run them in minutes instead of clicking through by hand. Attach the HTML report to the test sign-off. |
+| **Developers** | Run the flows after changing a server script, custom app, hook or validation, before merging or deploying. Use it in CI to block a broken release. |
+| **Support / ERP admins** | When a user reports "Submit doesn't work", record the steps and replay them on staging to reproduce the issue with screenshots and the exact server error. |
+| **Team leads / managers** | Read the report (pass/fail per step with screenshots) without needing access to the code. |
+
+### When to use it
+
+* **After a deploy or update** (`bench update`, a new app version, a migration): run all saved
+  flows on staging before releasing to production.
+* **After changing customisations**, such as server scripts, client scripts, custom fields,
+  workflows or validations.
+* **Before go-live**, to prove the key flows (job card start → complete → submit, material
+  transfer, invoice) work end to end on the final setup.
+* **Every night, automatically**, with a read-only run that checks the main pages and lookups
+  still load (see [SETUP.md](SETUP.md), Linux server).
+* **To reproduce a bug**: a recording plus the report shows exactly which step fails and why.
+
+### Example use cases
+
+| Flow | What the test proves |
+| --- | --- |
+| WO Job Card: start → complete → submit | Time logs are created, the material transfer runs, and Submit is blocked without an Actual Workstation (HTTP 417), then succeeds once it's set |
+| Stock Entry: new → get items → submit | The document is created, the form button works, and stock is posted |
+| Sales Order → Delivery Note → Sales Invoice | Each step creates the next document, and totals and taxes save without errors |
+| Custom report pages | The report opens and its API calls return data, without saving anything (`--read-only`) |
+
+### What it is not
+
+* Not a load or performance test: it runs one browser, one user.
+* Not a production monitor: it saves and submits real documents, so point it at **staging**
+  (or use `--read-only`).
+* Not a replacement for unit tests in your app code: it tests the flow as a user experiences it.
+
+> **New to the tool?** Follow the step-by-step **[User Guide](USER_GUIDE.md)**, which walks
+> through a complete WO Job Card test from recording to reading the report.
+
+---
+
+## 3. User requirements
 
 ### What you need
 
@@ -72,7 +119,7 @@ submit*, and save the browser's recording of it. har-tester then:
 
 ---
 
-## 3. Setup
+## 4. Setup
 
 ### Windows
 
@@ -118,7 +165,7 @@ distributions, see **[SETUP.md](SETUP.md)**.
 
 ---
 
-## 4. How to use
+## 5. How to use
 
 ### Step 1: Record the flow in Chrome
 
@@ -210,7 +257,7 @@ The exit code is `0` when all steps pass, `1` when a step fails, and `2` for a s
 
 ---
 
-## 5. How it works
+## 6. How it works
 
 ### From a HAR
 
@@ -286,7 +333,7 @@ after the last item.
 
 ---
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
@@ -301,9 +348,11 @@ More fixes (Linux libraries, proxies, self-signed HTTPS): [SETUP.md](SETUP.md#tr
 
 ---
 
-## 7. Project structure
+## 8. Project structure
 
 ```
+USER_GUIDE.md         step-by-step guide for testers and consultants
+SETUP.md              install guide (Windows, Linux, servers, CI)
 bin/har-tester.js     command line (guided mode, plan, generate, run)
 har-tester.cmd        Windows drag-and-drop launcher
 src/har.js            reads HAR files
