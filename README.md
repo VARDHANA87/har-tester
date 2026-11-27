@@ -105,7 +105,8 @@ Any Frappe / ERPNext desk flow, not just WO Job Card:
 ## Install
 
 ```bash
-cd tools/har-tester
+git clone https://github.com/VARDHANA87/har-tester.git
+cd har-tester
 npm install
 npx playwright install chromium
 ```

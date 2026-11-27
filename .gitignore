@@ -1,0 +1,6 @@
+node_modules/
+# HAR recordings contain session tokens and personal data - never commit them
+*.har
+har-test-results/
+*.scenario.json
+.DS_Store

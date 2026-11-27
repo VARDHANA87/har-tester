@@ -14,7 +14,7 @@ function loadPlaywright() {
 	try {
 		return require("playwright");
 	} catch (e) {
-		throw new Error("playwright is not installed: run `npm install` in tools/har-tester");
+		throw new Error("playwright is not installed: run `npm install` in the har-tester folder");
 	}
 }
 

@@ -36,7 +36,7 @@ URL (e.g. `https://stage.suttatti.com`).
    Expand-Archive .\har-tester.zip -DestinationPath . -Force
    cd .\har-tester
    ```
-   or, once the branch is on GitHub, clone the repo and `cd DSR-Reports\tools\har-tester`.
+   or clone it: `git clone https://github.com/VARDHANA87/har-tester.git` then `cd har-tester`.
 3. **Install** (use `npm.cmd`/`npx.cmd` if PowerShell says "running scripts is disabled"):
    ```powershell
    npm.cmd install
@@ -85,7 +85,7 @@ URL (e.g. `https://stage.suttatti.com`).
    unzip ~/Downloads/har-tester.zip
    cd har-tester
    ```
-   or `git clone` the repo and `cd DSR-Reports/tools/har-tester`.
+   or `git clone https://github.com/VARDHANA87/har-tester.git ~/tools/har-tester`.
 3. **Install Chromium and the system libraries it needs**:
    ```bash
    npm install
@@ -159,13 +159,11 @@ tests, either pass a fresh record each time with `--var wo_job_card=...`, or rec
 
 ### GitHub Actions
 
-`.github/workflows/har-tester.yml` already runs the self-tests. To test the real staging site
+`.github/workflows/test.yml` already runs the self-tests. To test the real staging site
 in CI, add `HAR_TESTER_USER` / `HAR_TESTER_PASSWORD` as repository secrets and a step like:
 ```yaml
 - run: npx playwright install --with-deps chromium
-  working-directory: tools/har-tester
 - run: node bin/har-tester.js run job_card.scenario.json --base-url https://stage.suttatti.com --read-only
-  working-directory: tools/har-tester
   env:
     HAR_TESTER_USER: ${{ secrets.HAR_TESTER_USER }}
     HAR_TESTER_PASSWORD: ${{ secrets.HAR_TESTER_PASSWORD }}
@@ -173,7 +171,7 @@ in CI, add `HAR_TESTER_USER` / `HAR_TESTER_PASSWORD` as repository secrets and a
   if: always()
   with:
     name: har-test-report
-    path: tools/har-tester/har-test-results
+    path: har-test-results
 ```
 The runner must be able to reach the staging site (GitHub-hosted runners need it to be public).
 
