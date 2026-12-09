@@ -3,6 +3,7 @@
 "use strict";
 
 const fs = require("fs");
+const path = require("path");
 const { build } = require("./scenario");
 const { readCalls } = require("./har");
 const { isRecorderJson, fromRecorder } = require("./recorder");
@@ -20,8 +21,35 @@ function readJson(file) {
 	}
 }
 
+// Explain a missing input: where we looked, a likely hidden-extension mix-up (Windows hides
+// extensions, so a file renamed to "LOGIN.har" is often really "LOGIN.har.har") and the
+// recordings that are in that folder.
+function notFoundMessage(file) {
+	const full = path.resolve(file);
+	const dir = path.dirname(full);
+	const lines = [`file not found: ${file}`, `  looked in: ${dir}`];
+	const twin = [".har", ".json"].map((ext) => full + ext).find((f) => fs.existsSync(f));
+	if (twin) {
+		lines.push(
+			`  did you mean ${path.basename(twin)}? Windows hides file extensions, so the ` +
+				`file's real name has an extra extension.`
+		);
+	}
+	let found = [];
+	try {
+		found = fs.readdirSync(dir).filter((f) => /\.(har|json)$/i.test(f));
+	} catch (e) {
+		lines.push(`  that folder does not exist`);
+	}
+	if (found.length) {
+		const shown = found.slice(0, 10).join(", ");
+		lines.push(`  recordings in that folder: ${shown}${found.length > 10 ? ", ..." : ""}`);
+	}
+	return lines.join("\n");
+}
+
 function kindOf(file) {
-	if (!fs.existsSync(file)) throw new Error(`file not found: ${file}`);
+	if (!fs.existsSync(file)) throw new Error(notFoundMessage(file));
 	const data = readJson(file);
 	if (data.log && Array.isArray(data.log.entries)) return { kind: "har", data };
 	if (
@@ -87,7 +115,7 @@ function loadInputs(files, opts = {}) {
 	const scenario = fromRecorder(rec.data, { harScenario });
 	if (har) {
 		const calls = expectedCalls(har.file);
-		scenario.description += ` + checks from ${require("path").basename(har.file)}`;
+		scenario.description += ` + checks from ${path.basename(har.file)}`;
 		// API errors the HAR also saw (e.g. the workstation validation) are part of the flow.
 		scenario.expected_errors = calls
 			.filter((c) => c.status >= 400)
@@ -97,4 +125,4 @@ function loadInputs(files, opts = {}) {
 	return { scenario, kinds };
 }
 
-module.exports = { loadInputs, kindOf, expectedCalls };
+module.exports = { loadInputs, kindOf, expectedCalls, notFoundMessage };

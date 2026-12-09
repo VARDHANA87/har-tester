@@ -74,7 +74,7 @@ npm.cmd test
 This runs the built-in tests against a fake site and doesn't touch your server. It should end
 with:
 ```
-# pass 18
+# pass 19
 # fail 0
 ```
 
@@ -163,6 +163,7 @@ To run the same test again, repeat Steps 8–10 with a **new** open job card. Wh
 | `SyntaxError: Unexpected identifier` after `cd` | You're in the Node `>` prompt. Ctrl+C twice, then use PowerShell |
 | `Cannot find path ...\har-tester` | The ZIP isn't extracted, or the folder is named `har-tester-main` (Step 3) |
 | `The path ... does not exist` for the `.har` | Wrap the path in quotes, and check the file name with `dir ..\*.har` |
+| `file not found: LOGIN.har` | Check the `looked in:` folder in the message. If it says *did you mean LOGIN.har.har?*, Windows hid the extension when the file was renamed: use the name it suggests |
 | `playwright is not installed` | Run `npm.cmd install` inside the `har-tester` folder |
 | `Executable doesn't exist` | Run `npx.cmd playwright install chromium` |
 | Browser download blocked by a company proxy | `$env:HTTPS_PROXY="http://proxy:port"`, then repeat Step 5 |
