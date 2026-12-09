@@ -148,7 +148,7 @@ submit*, and save the browser's recording of it. har-tester then:
    ```powershell
    npm.cmd test
    ```
-   It should end with `# pass 18` and `# fail 0`.
+   It should end with `# pass 19` and `# fail 0`.
 
 > On Windows, use `npm.cmd` / `npx.cmd`: plain `npm` can be blocked by PowerShell's
 > script policy.

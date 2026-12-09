@@ -233,3 +233,18 @@ test("replays document creation, a form button and submit", { timeout: 120000 },
 	assert.strictEqual(site.docs["STE-LIVE-1"].docstatus, 1);
 	assert.ok(!site.docs["STE-REC-7"], "should not touch the recorded document");
 });
+
+test("a missing input names the folder, a hidden .har.har twin and nearby recordings", () => {
+	const { kindOf } = require("../src/load");
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "har-missing-"));
+	fs.writeFileSync(path.join(dir, "LOGIN.har.har"), "{}");
+	fs.writeFileSync(path.join(dir, "other.har"), "{}");
+	assert.throws(
+		() => kindOf(path.join(dir, "LOGIN.har")),
+		(e) =>
+			/file not found: .*LOGIN\.har/.test(e.message) &&
+			e.message.includes(`looked in: ${dir}`) &&
+			/did you mean LOGIN\.har\.har\?/.test(e.message) &&
+			/recordings in that folder: .*other\.har/.test(e.message)
+	);
+});

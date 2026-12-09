@@ -46,7 +46,7 @@ URL (e.g. `https://stage.suttatti.com`).
    ```powershell
    npm.cmd test
    ```
-   You should see `# pass 18` and `# fail 0`.
+   You should see `# pass 19` and `# fail 0`.
 5. **Use it**: drag your `.har` (and optionally the Recorder `.json`) onto **`har-tester.cmd`**,
    or:
    ```powershell
